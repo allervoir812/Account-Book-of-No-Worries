@@ -66,7 +66,8 @@ label input,label select{flex:1;min-width:0;border:0;border-bottom:1px solid var
 <div id="sheet" class="sheet" hidden></div>
 <script src="config.js"></script>
 <script type="module">
-const CATS={out:['식비','카페·간식','생활용품','주거·관리비','교통','통신','의료','쇼핑','문화·여가','경조사','기타'],in:['급여','상여','이자·배당','용돈','기타'],move:['저축','투자','카드대금','계좌이동']};
+const DEFAULT_CATS={out:['식비','카페·간식','생활용품','주거·관리비','교통','통신','의료','쇼핑','문화·여가','경조사','기타'],in:['급여','상여','이자·배당','용돈','기타'],move:['저축','투자','카드대금','계좌이동']};
+let CATS={...DEFAULT_CATS};
 const TYPE={out:'지출',in:'수입',move:'이체'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -88,8 +89,10 @@ const total=(list,t)=>list.filter(x=>x.type===t).reduce((a,x)=>a+x.amount,0);
 function localStore(){
   const KEY='ledger-demo';
   try{state=JSON.parse(localStorage.getItem(KEY))||state}catch{}
+  CATS={...DEFAULT_CATS,...state.cats};
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch{alert('저장 공간을 사용할 수 없어요.')}render()};
   return{demo:true,
+    setCats(c){state.cats=c;save()},
     put(x){const i=state.items.findIndex(y=>y.id===x.id);i<0?state.items.push(x):state.items[i]=x;save()},
     del(id){state.items=state.items.filter(x=>x.id!==id);save()},
     budget(m,v){state.budgets[m]=v;save()}};
@@ -114,7 +117,7 @@ async function cloudStore(cfg){
     me=names[uid].name;render();
   };
   Au.onAuthStateChanged(auth,user=>{
-    stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};raw=[];names=null;got=false;people=[];hidden.clear();$('#sheet').hidden=true;
+    stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};raw=[];names=null;got=false;people=[];hidden.clear();CATS={...DEFAULT_CATS};$('#sheet').hidden=true;
     if(!user)return loginView(()=>{
       const g=new Au.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});
       return Au.signInWithPopup(auth,g);
@@ -125,10 +128,12 @@ async function cloudStore(cfg){
              if(!names[uid])return F.setDoc(ref('names',uid),{name:google,google,aliases:[google]}).catch(fail); // 첫 로그인
              refresh();
            },fail),
+           F.onSnapshot(col('settings'),s=>{const d=s.docs.find(d=>d.id==='categories');CATS={...DEFAULT_CATS,...(d?d.data():{})};refresh()},fail),
            F.onSnapshot(col('items'),s=>{raw=s.docs.map(d=>d.data());got=true;refresh()},fail),
            F.onSnapshot(col('budgets'),s=>{state.budgets=Object.fromEntries(s.docs.map(d=>[d.id,d.data().amount]));if(names&&names[uid]&&got)render()},fail)];
   });
   return{demo:false,
+    setCats:c=>F.setDoc(ref('settings','categories'),c).catch(fail),
     put:x=>F.setDoc(ref('items',x.id),x).catch(fail),
     del:id=>F.deleteDoc(ref('items',id)).catch(fail),
     budget:(m,v)=>F.setDoc(ref('budgets',m),{amount:v}).catch(fail),
@@ -187,14 +192,26 @@ function render(){
 }
 
 /* ---------- 입력 ---------- */
+const nameKey=t=>String(t??'').replace(/\s/g,'').toLowerCase();
+function learned(memo,type){
+  const k=nameKey(memo);if(!k)return;
+  const last=state.items.filter(x=>x.type===type&&nameKey(x.memo)===k&&CATS[type].includes(x.cat))
+    .sort((a,b)=>(b.at||0)-(a.at||0)||b.date.localeCompare(a.date))[0];
+  return last&&last.cat;
+}
 function openForm(item){
   $('#sheet').onchange=null;
-  const x=item?{...item}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:'out',amount:0,cat:'식비',memo:'',date:sel,by:me,uid:myId};
+  const x=item?{...item}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:'out',amount:0,cat:CATS.out[0],memo:'',date:sel,by:me,uid:myId};
   const s=$('#sheet');s.hidden=false;
+  let chosen=!!item;
+  s.onchange=e=>{
+    if(e.target.id==='cat')chosen=true;
+    if(e.target.id==='memo'&&!chosen){const c=learned(e.target.value,x.type);if(c)$('#cat').value=c}
+  };
   const draw=()=>{
     s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><div class="seg">${Object.entries(TYPE).map(([k,n])=>`<button data-type="${k}" class="${x.type===k?'on':''}">${n}</button>`).join('')}</div></div>
     <label><span>금액</span><input id="amt" readonly value="${won(x.amount)}" style="font-size:26px"></label>
-    <label><span>카테고리</span><select id="cat">${CATS[x.type].map(c=>`<option ${c===x.cat?'selected':''}>${c}</option>`).join('')}</select></label>
+    <label><span>카테고리</span><select id="cat">${[...new Set([...CATS[x.type],x.cat])].map(c=>`<option ${c===x.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     <label><span>메모</span><input id="memo" value="${esc(x.memo)}" maxlength="60"></label>
     <label><span>날짜</span><input id="date" type="date" value="${x.date}"></label>
     <button class="primary" data-k="ok">확인</button>${item?'<button class="danger" data-k="del">삭제</button>':''}
@@ -206,7 +223,7 @@ function openForm(item){
     if(b.dataset.type){read();x.type=b.dataset.type;if(!CATS[x.type].includes(x.cat))x.cat=CATS[x.type][0];return draw()}
     if(k==='close'){s.hidden=true}
     else if(k==='del'){if(confirm('이 내역을 삭제할까요?')){s.hidden=true;store.del(x.id)}}
-    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');sel=x.date;month=sel.slice(0,7);hidden.delete(x.uid);s.hidden=true;store.put(x);render()}
+    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');x.at=Date.now();sel=x.date;month=sel.slice(0,7);hidden.delete(x.uid);s.hidden=true;store.put(x);render()}
     else if(k){const t=k==='⌫'?String(x.amount).slice(0,-1):String(x.amount)+k;if(t.length<=11){x.amount=+t;$('#amt').value=won(x.amount)}}
   };
   draw();
@@ -219,6 +236,8 @@ function openMy(){
   ${people.map(p=>`<label><span>${p.id===myId?'내 이름':'상대 이름'}</span><input data-name="${esc(p.id)}" value="${esc(p.name)}" maxlength="10"></label>`).join('')}
   ${people.length<2?'<p class="empty">상대방이 한 번 로그인하면 여기에 나타나요.</p>':''}
   <button class="primary" data-k="save">이름 저장</button>
+  <h3>카테고리</h3>
+  <button class="primary" data-k="cats">카테고리 관리</button>
   <h3>내역 가져오기 · 내보내기</h3>
   <button class="primary" data-k="upload">카드 명세서 업로드</button>
   <button class="primary" data-k="csv">내보내기</button>
@@ -229,6 +248,7 @@ function openMy(){
     const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;
     if(k==='upload'){$('#file').value='';$('#file').click()}
     else if(k==='csv')exportCsv();
+    else if(k==='cats')openCats('out');
     else if(k==='save'){
       const list=[...s.querySelectorAll('[data-name]')].map(i=>[i.dataset.name,i.value.trim()]);
       if(list.some(([,n])=>!n))return alert('이름을 입력하세요.');
@@ -237,6 +257,34 @@ function openMy(){
     }else{s.hidden=true;if(k==='logout')store.logout()}
   };
 }
+/* ---------- 카테고리 관리 ---------- */
+function openCats(type){
+  const s=$('#sheet');s.hidden=false;s.onchange=null;
+  s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="back" style="font-size:22px;padding:12px 16px" aria-label="뒤로">←</button><b>카테고리 관리</b></div>
+  <div style="display:flex"><div class="seg">${Object.entries(TYPE).map(([k,n])=>`<button data-type="${k}" class="${type===k?'on':''}">${n}</button>`).join('')}</div></div>
+  <form id="cf"><label><input name="v" maxlength="12" placeholder="새 카테고리 이름"><button style="color:var(--main);font-weight:700">추가</button></label></form>
+  ${CATS[type].map((c,i)=>`<div class="row" style="border-top:1px solid var(--line)"><span style="flex:1">${esc(c)}</span><button data-ren="${i}" style="color:var(--main);padding:4px 8px">수정</button><button data-rm="${i}" class="out" style="padding:4px 8px">삭제</button></div>`).join('')}`;
+  const save=list=>{CATS={...CATS,[type]:list};store.setCats(CATS);openCats(type)};
+  const valid=n=>{if(!n)return false;if(CATS[type].includes(n)){alert('이미 있는 카테고리예요.');return false}return true};
+  $('#cf').onsubmit=e=>{e.preventDefault();const n=e.target.v.value.trim();if(valid(n))save([...CATS[type],n])};
+  s.onclick=e=>{
+    const b=e.target.closest('button');if(!b||b.closest('form'))return;const d=b.dataset;
+    if(d.k==='back')return openMy();
+    if(d.type)return openCats(d.type);
+    if(d.ren!==undefined){
+      const old=CATS[type][d.ren],n=(prompt('새 이름 (기존 내역에도 적용돼요)',old)||'').trim().slice(0,12);
+      if(n===old||!valid(n))return;
+      state.items.filter(x=>x.type===type&&x.cat===old).forEach(x=>store.put({...x,cat:n}));
+      save(CATS[type].map(c=>c===old?n:c));
+    }
+    if(d.rm!==undefined){
+      if(CATS[type].length<2)return alert('카테고리는 하나 이상 필요해요.');
+      const old=CATS[type][d.rm];
+      if(confirm(`'${old}' 카테고리를 삭제할까요? 기존 내역은 그대로 남아요.`))save(CATS[type].filter(c=>c!==old));
+    }
+  };
+}
+
 /* ---------- 카드 명세서 업로드 ---------- */
 const GUESS=[['카페·간식',/커피|카페|coffee|스타벅스|베이커리|제과|파리바게|뚜레쥬르|디저트/i],
 ['주거·관리비',/관리비|도시가스|전기요금|수도요금|한국전력/],['통신',/텔레콤|SKT|KT|LG ?U|유플러스|알뜰폰/i],
@@ -292,25 +340,28 @@ function preview({list,cancelled}){
     let note='';
     if(refs.has(r.ref))note='이미 등록됨';
     else{const dup=state.items.find(x=>!x.ref&&!used.has(x.id)&&x.type==='out'&&x.date===r.date&&x.amount===r.amount);if(dup){used.add(dup.id);note='중복 의심'}}
-    return{...r,note,on:!note,cat:guess(r.memo)};
+    return{...r,note,on:!note,cat:[learned(r.memo,'out'),guess(r.memo),'기타'].find(c=>CATS.out.includes(c))||CATS.out[0]};
   });
   const s=$('#sheet');s.hidden=false;s.scrollTop=0;
   s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><b>업로드 미리보기</b></div>
   <p class="empty" style="padding:8px 16px">${esc(me)} 이름으로 기록돼요.${cancelled?` 취소 ${cancelled}건은 뺐어요.`:''}</p>
   ${rows.map((r,i)=>`<div class="row" style="border-top:1px solid var(--line)"><input type="checkbox" data-i="${i}" ${r.on?'checked':''} style="width:20px;height:20px;flex:none" aria-label="포함">
    <div style="flex:1;min-width:0">${esc(r.memo)}<small>${r.date}${r.note?` · <span class="out">${r.note}</span>`:''}</small>
-   <select data-c="${i}" style="font-size:13px;margin-top:4px">${CATS.out.map(c=>`<option ${c===r.cat?'selected':''}>${c}</option>`).join('')}</select></div><b>${won(r.amount)}</b></div>`).join('')}
+   <select data-c="${i}" style="font-size:13px;margin-top:4px">${CATS.out.map(c=>`<option ${c===r.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><b>${won(r.amount)}</b></div>`).join('')}
   <div style="position:sticky;bottom:0;background:var(--bg);padding:1px 0"><button class="primary" data-k="add" id="addbtn"></button></div>`;
   const count=()=>{const on=rows.filter(r=>r.on);$('#addbtn').textContent=`${on.length}건 ${won(on.reduce((a,r)=>a+r.amount,0))} 입력`};
   count();
-  s.onchange=e=>{const d=e.target.dataset;if(d.i){rows[d.i].on=e.target.checked;count()}if(d.c)rows[d.c].cat=e.target.value};
+  s.onchange=e=>{const d=e.target.dataset;if(d.i){rows[d.i].on=e.target.checked;count()}if(d.c){
+    const k=nameKey(rows[d.c].memo);rows[d.c].cat=e.target.value;
+    rows.forEach((r,i)=>{if(nameKey(r.memo)===k){r.cat=e.target.value;s.querySelector(`[data-c="${i}"]`).value=r.cat}});
+  }};
   s.onclick=e=>{
     const k=e.target.closest('button')?.dataset.k;if(!k)return;
     if(k==='close'){s.hidden=true;s.onchange=null;return}
     const on=rows.filter(r=>r.on);if(!on.length)return alert('선택한 내역이 없어요.');
     s.hidden=true;s.onchange=null;
     sel=on.map(r=>r.date).sort().at(-1);month=sel.slice(0,7);hidden.delete(myId);tab='home';
-    on.forEach(({date,amount,memo,cat,ref},i)=>store.put({id:'c'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),type:'out',amount,cat,memo,date,by:me,uid:myId,ref}));
+    on.forEach(({date,amount,memo,cat,ref},i)=>store.put({id:'c'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),type:'out',amount,cat,memo,date,by:me,uid:myId,ref,at:Date.now()}));
     render();alert(`${on.length}건을 입력했어요.`);
   };
 }
