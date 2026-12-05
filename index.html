@@ -78,11 +78,10 @@ let state={items:[],budgets:{}},tab='home',month=today.slice(0,7),sel=today,stor
 
 const shift=(m,n)=>{const [y,mo]=m.split('-').map(Number);return ymd(new Date(y,mo-1+n,1)).slice(0,7)};
 const inMonth=m=>state.items.filter(x=>x.date.startsWith(m));
-const NAMES=['한비','성수'];
+let people=[{id:'me',name:'나'}],myId='me'; // 계정별 {id,name}
 const hidden=new Set();
-const authors=()=>[...new Set([...NAMES,...(store.demo?[me]:[]),...state.items.map(x=>x.by)])];
-const view=m=>inMonth(m).filter(x=>!hidden.has(x.by));
-const who=()=>`<div class="who">${authors().map(n=>`<label><input type="checkbox" data-who="${esc(n)}" ${hidden.has(n)?'':'checked'}>${esc(n)}</label>`).join('')}</div>`;
+const view=m=>hidden.size?inMonth(m).filter(x=>people.some(p=>p.id===x.uid&&!hidden.has(p.id))):inMonth(m);
+const who=()=>`<div class="who">${people.map(p=>`<label><input type="checkbox" data-who="${esc(p.id)}" ${hidden.has(p.id)?'':'checked'}>${esc(p.name)}</label>`).join('')}</div>`;
 const total=(list,t)=>list.filter(x=>x.type===t).reduce((a,x)=>a+x.amount,0);
 
 /* ---------- 저장소 ---------- */
@@ -102,40 +101,38 @@ async function cloudStore(cfg){
   const col=n=>F.collection(db,'ledger','main',n),ref=(n,id)=>F.doc(db,'ledger','main',n,id);
   const fail=e=>alert('저장/불러오기에 실패했어요. 로그인 계정과 보안 규칙을 확인하세요.\n'+e.code);
   let stops=[];
-  let uid='',google='',raw=[],names=null,got=false,picking=false;
-  // 구글 이름으로 저장된 예전 내역도 선택한 이름으로 보여줌
+  let uid='',google='',raw=[],names=null,got=false;
+  // uid가 없는 예전 내역은 구글 이름/이전 표시 이름으로 계정을 찾음
   const refresh=()=>{
-    if(!names||!got)return;
-    const alias=Object.fromEntries(Object.values(names).map(v=>[v.google,v.name]));
-    state.items=raw.map(x=>({...x,by:alias[x.by]||x.by}));
-    if(!names[uid]||picking)return pickView();
+    if(!names||!got||!names[uid])return;
+    const list=Object.entries(names).map(([id,v])=>({id,...v}));
+    people=list.map(({id,name})=>({id,name})).sort((a,b)=>(b.id===uid)-(a.id===uid));
+    state.items=raw.map(x=>{
+      const p=list.find(p=>p.id===x.uid)||list.find(p=>[p.name,p.google,...(p.aliases||[])].includes(x.by));
+      return p?{...x,uid:p.id,by:p.name}:x;
+    });
     me=names[uid].name;render();
   };
-  const pickView=()=>{
-    $('#sheet').hidden=true;
-    const taken=Object.entries(names).filter(([k])=>k!==uid).map(([,v])=>v.name);
-    $('#app').innerHTML=`<div style="padding-top:28vh"><h2 style="text-align:center;margin-bottom:12px">누구세요?</h2>${NAMES.map(n=>`<button class="primary" data-pick="${n}" ${taken.includes(n)?'disabled style="opacity:.35"':''}>${n}</button>`).join('')}</div>`;
-    document.querySelectorAll('[data-pick]').forEach(btn=>btn.onclick=e=>{
-      e.stopPropagation();picking=false;
-      F.setDoc(ref('names',uid),{name:btn.dataset.pick,google}).catch(fail);
-    });
-  };
   Au.onAuthStateChanged(auth,user=>{
-    stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};raw=[];names=null;got=false;picking=false;$('#sheet').hidden=true;
+    stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};raw=[];names=null;got=false;people=[];hidden.clear();$('#sheet').hidden=true;
     if(!user)return loginView(()=>{
       const g=new Au.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});
       return Au.signInWithPopup(auth,g);
     });
-    uid=user.uid;google=(user.displayName||user.email.split('@')[0]).slice(0,10);
-    stops=[F.onSnapshot(col('names'),s=>{names=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));refresh()},fail),
+    uid=myId=user.uid;google=(user.displayName||user.email.split('@')[0]).slice(0,10);
+    stops=[F.onSnapshot(col('names'),s=>{
+             names=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
+             if(!names[uid])return F.setDoc(ref('names',uid),{name:google,google,aliases:[google]}).catch(fail); // 첫 로그인
+             refresh();
+           },fail),
            F.onSnapshot(col('items'),s=>{raw=s.docs.map(d=>d.data());got=true;refresh()},fail),
-           F.onSnapshot(col('budgets'),s=>{state.budgets=Object.fromEntries(s.docs.map(d=>[d.id,d.data().amount]));if(names&&names[uid]&&!picking)render()},fail)];
+           F.onSnapshot(col('budgets'),s=>{state.budgets=Object.fromEntries(s.docs.map(d=>[d.id,d.data().amount]));if(names&&names[uid]&&got)render()},fail)];
   });
   return{demo:false,
     put:x=>F.setDoc(ref('items',x.id),x).catch(fail),
     del:id=>F.deleteDoc(ref('items',id)).catch(fail),
     budget:(m,v)=>F.setDoc(ref('budgets',m),{amount:v}).catch(fail),
-    rename:()=>{picking=true;pickView()},
+    setName:(id,name)=>{const v=names[id];return F.setDoc(ref('names',id),{...v,name,aliases:[...new Set([...(v.aliases||[]),v.name])]}).catch(fail)},
     logout:()=>Au.signOut(auth)};
 }
 function loginView(google){
@@ -146,7 +143,7 @@ function loginView(google){
 
 /* ---------- 화면 ---------- */
 const head=()=>`<header><div><button data-month="-1" aria-label="이전 달">‹</button><b>${+month.slice(0,4)}년 ${+month.slice(5)}월</b><button data-month="1" aria-label="다음 달">›</button></div>
-<div><button class="txt" data-act="csv">내보내기</button>${store.demo?'':'<button class="txt" data-act="rename">이름</button><button class="txt" data-act="logout">로그아웃</button>'}</div></header>`;
+<div><button class="txt" data-act="csv">내보내기</button>${store.demo?'':'<button class="txt" data-act="my">마이페이지</button>'}</div></header>`;
 
 function home(){
   const list=view(month),i=total(list,'in'),o=total(list,'out');
@@ -191,7 +188,7 @@ function render(){
 
 /* ---------- 입력 ---------- */
 function openForm(item){
-  const x=item?{...item}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:'out',amount:0,cat:'식비',memo:'',date:sel,by:me};
+  const x=item?{...item}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:'out',amount:0,cat:'식비',memo:'',date:sel,by:me,uid:myId};
   const s=$('#sheet');s.hidden=false;
   const draw=()=>{
     s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><div class="seg">${Object.entries(TYPE).map(([k,n])=>`<button data-type="${k}" class="${x.type===k?'on':''}">${n}</button>`).join('')}</div></div>
@@ -199,20 +196,36 @@ function openForm(item){
     <label><span>카테고리</span><select id="cat">${CATS[x.type].map(c=>`<option ${c===x.cat?'selected':''}>${c}</option>`).join('')}</select></label>
     <label><span>메모</span><input id="memo" value="${esc(x.memo)}" maxlength="60"></label>
     <label><span>날짜</span><input id="date" type="date" value="${x.date}"></label>
-    ${store.demo?`<label><span>작성자</span><input id="by" value="${esc(x.by)}" maxlength="10"></label>`:''}
     <button class="primary" data-k="ok">확인</button>${item?'<button class="danger" data-k="del">삭제</button>':''}
     <div class="pad">${['1','2','3','4','5','6','7','8','9','00','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('')}</div>`;
   };
-  const read=()=>{x.cat=$('#cat').value;x.memo=$('#memo').value.trim();x.date=$('#date').value||x.date;if($('#by'))x.by=$('#by').value.trim()||'나'};
+  const read=()=>{x.cat=$('#cat').value;x.memo=$('#memo').value.trim();x.date=$('#date').value||x.date};
   s.onclick=e=>{
     const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;
     if(b.dataset.type){read();x.type=b.dataset.type;if(!CATS[x.type].includes(x.cat))x.cat=CATS[x.type][0];return draw()}
     if(k==='close'){s.hidden=true}
     else if(k==='del'){if(confirm('이 내역을 삭제할까요?')){s.hidden=true;store.del(x.id)}}
-    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');if(store.demo)me=x.by;sel=x.date;month=sel.slice(0,7);hidden.delete(x.by);s.hidden=true;store.put(x);render()}
+    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');sel=x.date;month=sel.slice(0,7);hidden.delete(x.uid);s.hidden=true;store.put(x);render()}
     else if(k){const t=k==='⌫'?String(x.amount).slice(0,-1):String(x.amount)+k;if(t.length<=11){x.amount=+t;$('#amt').value=won(x.amount)}}
   };
   draw();
+}
+function openMy(){
+  const s=$('#sheet');s.hidden=false;
+  s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><b>마이페이지</b></div>
+  <h3>체크박스에 표시할 이름</h3>
+  ${people.map(p=>`<label><span>${p.id===myId?'내 이름':'상대 이름'}</span><input data-name="${esc(p.id)}" value="${esc(p.name)}" maxlength="10"></label>`).join('')}
+  ${people.length<2?'<p class="empty">상대방이 한 번 로그인하면 여기에 나타나요.</p>':''}
+  <button class="primary" data-k="save">이름 저장</button><button class="danger" data-k="logout">로그아웃</button>`;
+  s.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;
+    if(k==='save'){
+      const list=[...s.querySelectorAll('[data-name]')].map(i=>[i.dataset.name,i.value.trim()]);
+      if(list.some(([,n])=>!n))return alert('이름을 입력하세요.');
+      if(new Set(list.map(([,n])=>n)).size<list.length)return alert('서로 다른 이름을 입력하세요.');
+      s.hidden=true;list.forEach(([id,n])=>{if(people.find(p=>p.id===id)?.name!==n)store.setName(id,n)});
+    }else{s.hidden=true;if(k==='logout')store.logout()}
+  };
 }
 function exportCsv(){
   const q=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
@@ -224,7 +237,7 @@ function exportCsv(){
 $('#app').onchange=e=>{
   const n=e.target.dataset.who;if(n===undefined)return;
   if(e.target.checked)hidden.delete(n);
-  else if(authors().some(a=>a!==n&&!hidden.has(a)))hidden.add(n); // 최소 한 명은 선택
+  else if(people.some(p=>p.id!==n&&!hidden.has(p.id)))hidden.add(n); // 최소 한 명은 선택
   render();
 };
 $('#app').onclick=e=>{
@@ -236,8 +249,7 @@ $('#app').onclick=e=>{
   else if(d.edit)return openForm(state.items.find(x=>x.id===d.edit));
   else if(d.act==='add')return openForm();
   else if(d.act==='csv')return exportCsv();
-  else if(d.act==='logout')return store.logout();
-  else if(d.act==='rename')return store.rename();
+  else if(d.act==='my')return openMy();
   else return;
   render();
 };
