@@ -1,0 +1,11 @@
+// Firebase 콘솔 > Firestore > 규칙 에 붙여넣고, 이메일 두 개를 실제 값으로 바꾸세요.
+// (실제 이메일을 넣은 규칙은 GitHub에 올리지 마세요.)
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /ledger/main/{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email in ['me@example.com', 'partner@example.com'];
+    }
+  }
+}
