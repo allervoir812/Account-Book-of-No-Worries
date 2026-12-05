@@ -96,7 +96,7 @@ async function cloudStore(cfg){
   let stops=[];
   Au.onAuthStateChanged(auth,user=>{
     stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};$('#sheet').hidden=true;
-    if(!user)return loginView((e,p)=>Au.signInWithEmailAndPassword(auth,e,p),()=>{
+    if(!user)return loginView(()=>{
       const g=new Au.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});
       return Au.signInWithPopup(auth,g);
     });
@@ -110,15 +110,10 @@ async function cloudStore(cfg){
     budget:(m,v)=>F.setDoc(ref('budgets',m),{amount:v}).catch(fail),
     logout:()=>Au.signOut(auth)};
 }
-function loginView(login,google){
-  $('#app').innerHTML=`<form id="f" style="padding-top:20vh"><h1 style="text-align:center;margin-bottom:20px">우리 가계부</h1>
-  <button type="button" class="primary" id="g">Google로 로그인</button>
-  <details><summary style="text-align:center;color:var(--sub);padding:14px">이메일로 로그인</summary>
-  <label><span>이메일</span><input name="email" type="email" required autocomplete="username"></label>
-  <label><span>비밀번호</span><input name="pw" type="password" required autocomplete="current-password"></label>
-  <button class="primary">로그인</button></details></form>`;
+function loginView(google){
+  $('#app').innerHTML=`<div style="padding-top:28vh"><h1 style="text-align:center;margin-bottom:20px">우리 가계부</h1>
+  <button type="button" class="primary" id="g">Google로 로그인</button></div>`;
   $('#g').onclick=()=>google().catch(e=>alert('구글 로그인에 실패했어요.\n'+e.code));
-  $('#f').onsubmit=e=>{e.preventDefault();const f=e.target;login(f.email.value,f.pw.value).catch(()=>alert('이메일 또는 비밀번호를 확인하세요.'))};
 }
 
 /* ---------- 화면 ---------- */
