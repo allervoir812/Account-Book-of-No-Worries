@@ -40,7 +40,7 @@ nav button.on,.seg button.on{color:var(--main);font-weight:800}
 .who{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
 .who label{padding:7px 14px;gap:6px;border:1px solid var(--line);border-radius:20px;background:var(--card);font-size:14px}
 .who input{flex:none;width:16px;height:16px;accent-color:var(--main)}
-.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px}
 .cat{border-top:1px solid var(--line);background:var(--bg)}
 .cat.drag{background:var(--soft)}
 .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--sub);padding:2px 8px;user-select:none;-webkit-user-select:none}
@@ -76,10 +76,12 @@ label input,label select{flex:1;min-width:0;border:0;border-bottom:1px solid var
 <script type="module">
 const DEFAULT_CATS={out:['식비','카페·간식','생활용품','주거·관리비','교통','통신','의료','쇼핑','문화·여가','경조사','기타'],in:['급여','상여','이자·배당','용돈','기타'],move:['저축','투자','카드대금','계좌이동']};
 let CATS={...DEFAULT_CATS};
-const PALETTE=['#e8710a','#d9544d','#d6568b','#8e5bd0','#4a6fd6','#2a93c9','#159e8c','#4e9a3e','#b8940b','#8d6e63','#8a8f98'];
+const PALETTE=['#ffc9a3','#ffb3b0','#f8c0dc','#d7c2f2','#bac8f5','#b3dcf5','#ade3dc','#bfe5b8','#fbe5a0','#dfe8a6','#d9d5cf'];
+// 이전에 저장한 진한 색은 같은 계열 파스텔로 바꿔 보여줌
+const PASTEL={'#e8710a':'#ffc9a3','#d9544d':'#ffb3b0','#d6568b':'#f8c0dc','#8e5bd0':'#d7c2f2','#4a6fd6':'#bac8f5','#2a93c9':'#b3dcf5','#159e8c':'#ade3dc','#4e9a3e':'#bfe5b8','#b8940b':'#fbe5a0','#8d6e63':'#dfe8a6','#8a8f98':'#d9d5cf'};
 // 기본 색: 비슷한 항목은 같은 색
-const DEFAULT_COLORS={'out:식비':'#e8710a','out:카페·간식':'#e8710a','out:생활용품':'#4e9a3e','out:쇼핑':'#4e9a3e','out:주거·관리비':'#4a6fd6','out:통신':'#4a6fd6','out:교통':'#2a93c9','out:의료':'#d9544d','out:문화·여가':'#8e5bd0','out:경조사':'#d6568b'};
-const colorOf=(type,name)=>{const c=CATS.colors?.[type+':'+name]||DEFAULT_COLORS[type+':'+name];return /^#[0-9a-f]{6}$/i.test(c)?c:'#8a8f98'};
+const DEFAULT_COLORS={'out:식비':'#ffc9a3','out:카페·간식':'#ffc9a3','out:생활용품':'#bfe5b8','out:쇼핑':'#bfe5b8','out:주거·관리비':'#bac8f5','out:통신':'#bac8f5','out:교통':'#b3dcf5','out:의료':'#ffb3b0','out:문화·여가':'#d7c2f2','out:경조사':'#f8c0dc'};
+const colorOf=(type,name)=>{const c=CATS.colors?.[type+':'+name]||DEFAULT_COLORS[type+':'+name];return /^#[0-9a-f]{6}$/i.test(c)?PASTEL[c]||c:'#d9d5cf'};
 const dot=(type,name)=>`<i class="dot" style="background:${colorOf(type,name)}"></i>`;
 const TYPE={out:'지출',in:'수입',move:'이체'};
 const $=s=>document.querySelector(s);
