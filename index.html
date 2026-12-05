@@ -314,11 +314,35 @@ function learned(memo,type){
   return last&&last.cat;
 }
 const dupLine=y=>`${+y.date.slice(5,7)}/${+y.date.slice(8)} · ${y.memo||y.cat} · ${won(y.amount)} (${y.by})`;
+// 곱하기·나누기를 먼저 계산 (끝에 남은 기호는 무시)
+function calc(expr){
+  const t=expr.replace(/[+−×÷]$/,'').match(/\d+|[+−×÷]/g)||['0'],sum=[+t[0]];
+  for(let i=1;i<t.length;i+=2){
+    const n=+t[i+1];
+    if(t[i]==='×')sum[sum.length-1]*=n;else if(t[i]==='÷')sum[sum.length-1]/=n;else sum.push(t[i]==='−'?-n:n);
+  }
+  const v=Math.round(sum.reduce((a,b)=>a+b,0));
+  return Number.isFinite(v)&&v>0&&v<1e12?v:0;
+}
+function typeKey(expr,k){
+  if(k==='⌫')return expr.slice(0,-1);
+  if(/[+−×÷]/.test(k))return expr?expr.replace(/[+−×÷]$/,'')+k:'';
+  const last=expr.match(/\d*$/)[0],head=expr.slice(0,expr.length-last.length);
+  const num=last==='0'?String(+k):last+k;
+  if(!last&&(k==='00'||(!expr&&k==='0')))return expr;
+  return num.length>11||expr.length>40?expr:head+num;
+}
 function openForm(item){
   $('#sheet').onchange=null;
   const x=item?{...item}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:'out',amount:0,cat:CATS.out[0],memo:'',date:sel,by:me,uid:myId};
   const s=$('#sheet');s.hidden=false;
-  let chosen=!!item;
+  let chosen=!!item,expr=x.amount?String(x.amount):'';
+  const show=()=>{
+    const math=/[+−×÷]/.test(expr);
+    $('#amt').value=math?expr.replace(/\d+/g,n=>(+n).toLocaleString()).replace(/[+−×÷]/g,' $& '):won(x.amount);
+    $('#amt').scrollLeft=$('#amt').scrollWidth;
+    $('#res').textContent=math?`= ${won(x.amount)}`:'';
+  };
   s.onchange=e=>{
     if(e.target.id==='cat')chosen=true;
     if(e.target.id==='memo'&&!chosen){const v=e.target.value,c=learned(v,x.type)||(x.type==='out'&&guess(v));if(c&&CATS[x.type].includes(c))$('#cat').value=c}
@@ -326,11 +350,13 @@ function openForm(item){
   const draw=()=>{
     s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><div class="seg">${Object.entries(TYPE).map(([k,n])=>`<button data-type="${k}" class="${x.type===k?'on':''}">${n}</button>`).join('')}</div></div>
     <label><span>금액</span><input id="amt" readonly value="${won(x.amount)}" style="font-size:26px"></label>
+    <div id="res" aria-live="polite" style="text-align:right;padding:0 24px;min-height:20px;color:var(--sub);font-weight:700"></div>
     <label><span>카테고리</span><select id="cat">${[...new Set([...CATS[x.type],x.cat])].map(c=>`<option ${c===x.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     <label><span>메모</span><input id="memo" value="${esc(x.memo)}" maxlength="60"></label>
     <label><span>날짜</span><input id="date" type="date" value="${x.date}"></label>
     <button class="primary" data-k="ok">확인</button>${item?'<button class="danger" data-k="del">삭제</button>':''}
-    <div class="pad">${['1','2','3','4','5','6','7','8','9','00','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('')}</div>`;
+    <div class="pad" style="grid-template-columns:repeat(4,1fr)">${['1','2','3','÷','4','5','6','×','7','8','9','−','00','0','⌫','+'].map(k=>`<button data-k="${k}"${/[+−×÷]/.test(k)?' style="background:var(--soft);border-radius:10px;margin:3px 10px;padding:6px"':''}>${k}</button>`).join('')}</div>`;
+    show();
   };
   const read=()=>{x.cat=$('#cat').value;x.memo=$('#memo').value.trim();x.date=$('#date').value||x.date};
   s.onclick=e=>{
@@ -338,10 +364,10 @@ function openForm(item){
     if(b.dataset.type){read();x.type=b.dataset.type;if(!CATS[x.type].includes(x.cat))x.cat=CATS[x.type][0];return draw()}
     if(k==='close'){s.hidden=true}
     else if(k==='del'){if(confirm('이 내역을 삭제할까요?')){s.hidden=true;store.del(x.id)}}
-    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');
+    else if(k==='ok'){read();if(!x.amount)return alert(expr?'계산 결과가 0원보다 커야 해요.':'금액을 입력하세요.');
       const same=(!item||item.date!==x.date||item.amount!==x.amount||item.type!==x.type)&&state.items.find(y=>y.id!==x.id&&y.type===x.type&&y.date===x.date&&y.amount===x.amount);
       if(same&&!confirm(`같은 날짜·금액의 내역이 이미 있어요.\n\n${dupLine(same)}\n\n그래도 입력할까요?`))return;x.at=Date.now();sel=x.date;month=sel.slice(0,7);hidden.delete(x.uid);s.hidden=true;store.put(x);render()}
-    else if(k){const t=k==='⌫'?String(x.amount).slice(0,-1):String(x.amount)+k;if(t.length<=11){x.amount=+t;$('#amt').value=won(x.amount)}}
+    else if(k){expr=typeKey(expr,k);x.amount=calc(expr);show()}
   };
   draw();
 }
@@ -488,10 +514,11 @@ async function importFile(file){
 }
 /* ---------- 캡처 글자 인식 (폰 안에서 처리, 사진은 서버로 보내지 않음) ---------- */
 // 날짜 줄을 기준으로 바로 위 줄을 가맹점명, 그 사이 높이의 오른쪽 금액을 결제액으로 봄
-function parseShot(left,right,latin=[]){
+function parseShot(left,right,latin=[],right2=[]){
   const day=/^\D{0,3}(20\d\d|\d\d)\s?\.\s?(\d\d)\s?\.\s?(\d\d)(?!\d)/;
   const mid=l=>(l.bbox.y0+l.bbox.y1)/2,tidy=t=>t.replace(/(\d)['’‘`\s]+(?=[\d,.])/g,'$1').replace(/([,.])\s+(?=\d)/g,'$1');
-  const money=right.map(l=>{const m=!/할인|잔여|총|합계/.test(l.text)&&tidy(l.text.trim()).match(/(-?\d{1,3}(?:[,.]\d{3})+|-?\d+)\s*[원워]\W*$/);return m?{y:mid(l),v:+m[1].replace(/[^\d-]/g,'')}:null}).filter(Boolean);
+  const amounts=rows=>rows.map(l=>{const m=!/할인|잔여|총|합계/.test(l.text)&&tidy(l.text.trim()).match(/(-?\d{1,3}(?:[,.]\d{3})+|-?\d+)\s*[원워]\W*$/);return m?{y:mid(l),v:+m[1].replace(/[^\d-]/g,'')}:null}).filter(Boolean);
+  const money=amounts(right),money2=amounts(right2);
   const list=[];
   left.forEach((l,i)=>{
     const d=l.text.trim().match(day);
@@ -505,7 +532,8 @@ function parseShot(left,right,latin=[]){
       if(/[가-힣A-Za-z]/.test(t)){name=left[j];break}
     }
     if(!name)return;
-    const amt=money.find(m=>m.y>=name.bbox.y0-h*1.5&&m.y<=mid(l)+h*.3);
+    const near=m=>m.y>=name.bbox.y0-h*1.5&&m.y<=mid(l)+h*.3;
+    const a1=money.find(near),a2=money2.find(near),amt=a1||a2;
     if(!amt||!(amt.v>0))return;
     // 영문 가맹점명(APPLE 등)은 영문 인식 결과를 사용
     const en=latin.find(e=>Math.abs(mid(e)-mid(name))<h*.6),et=en?.text.trim();
@@ -514,7 +542,7 @@ function parseShot(left,right,latin=[]){
     if(!/[가-힣A-Za-z]/.test(memo))memo='';
     memo=memo.replace(/^[5S$]\S{0,2}텔레콤/,'SK텔레콤').replace(/^L\S전자/,'LG전자')||'이름 확인';
     const ins=l.text.match(/할부\D*(\d+)\s*\/\s*(\d+)/);
-    list.push({memo,amount:amt.v,date:`${d[1].length===2?'20':''}${d[1]}-${d[2]}-${d[3]}`,ins:ins?`${ins[1]}/${ins[2]}`:''});
+    list.push({memo,amount:amt.v,date:`${d[1].length===2?'20':''}${d[1]}-${d[2]}-${d[3]}`,ins:ins?`${ins[1]}/${ins[2]}`:'',check:!a1||!a2||a1.v!==a2.v});
   });
   return list;
 }
@@ -522,9 +550,10 @@ function parseShot(left,right,latin=[]){
 async function cleanShot(file){
   const url=URL.createObjectURL(file),img=new Image();img.src=url;
   try{await img.decode()}finally{URL.revokeObjectURL(url)}
-  const k=Math.min(1,1200/img.width),W=Math.round(img.width*k),H=Math.round(img.height*k);
+  // 글자 크기에 민감해서 항상 같은 폭으로 맞춤
+  const W=1180,H=Math.round(img.height*W/img.width);
   const c=document.createElement('canvas');c.width=W;c.height=H;
-  const g=c.getContext('2d');g.drawImage(img,0,0,W,H);
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(img,0,0,W,H);
   const px=g.getImageData(0,0,W,H),d=px.data,left=Math.round(W*.25);
   const edge=[...Array(H)].map((_,y)=>{let max=0;for(let x=0;x<left;x++){const i=(y*W+x)*4;if(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>35)max=x}return max});
   let sum=0;for(let i=0;i<d.length;i+=4)sum+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
@@ -533,8 +562,11 @@ async function cleanShot(file){
     const i=(y*W+x)*4;let v=Math.round(d[i]*.3+d[i+1]*.59+d[i+2]*.11);
     if(dark)v=255-v;
     if(edge[y]>W*.05&&x<=edge[y]+4)v=255;
+    v=v<100?0:v>210?255:Math.round((v-100)*255/110); // 명암 강조(옅은 회색 날짜는 진하게)
     d[i]=d[i+1]=d[i+2]=v;
   }
+  // 가로 구분선 지우기
+  for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x+=4)if(d[(y*W+x)*4]<250)n++;if(n>W/4*.7)d.fill(255,y*W*4,(y+1)*W*4)}
   g.putImageData(px,0,0);
   // 가맹점·날짜(왼쪽)와 금액(오른쪽)을 따로 읽음
   const part=(x,w)=>{const p=document.createElement('canvas');p.width=w;p.height=H;p.getContext('2d').drawImage(c,x,0,w,H,0,0,w,H);return p};
@@ -553,7 +585,11 @@ async function importImages(files){
       say(`캡처를 읽는 중이에요… ${n+1}/${files.length}`);
       const {left,right}=await cleanShot(f),here=new Map();
       // 캡처끼리 겹친 내역은 한 번만
-      for(const r of parseShot(await read(ko,left),await read(ko,right),await read(en,left))){
+      const names=await read(ko,left),sum=await read(ko,right),latin=await read(en,left);
+      await ko.setParameters({tessedit_pageseg_mode:'4'});
+      const sum2=await read(ko,right);
+      await ko.setParameters({tessedit_pageseg_mode:'6'});
+      for(const r of parseShot(names,sum,latin,sum2)){
         const k=[r.date,r.amount,nameKey(r.memo),r.ins].filter(Boolean).join('|'),c=(here.get(k)||0)+1;here.set(k,c);
         if(c>(count.get(k)||0)){count.set(k,c);list.push({...r,ref:`img|${k}|${c}`})}
       }
@@ -581,7 +617,7 @@ function preview({list,cancelled,ocr}){
   s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><b>업로드 미리보기</b></div>
   <p class="empty" style="padding:8px 16px">${esc(me)} 이름으로 기록돼요.${cancelled?` 취소 ${cancelled}건은 뺐어요.`:''}${ocr?' 캡처는 글자를 잘못 읽을 수 있으니 이름과 금액을 확인하세요.':''}</p>
   ${rows.map((r,i)=>`<div class="row" style="border-top:1px solid var(--line)"><input type="checkbox" data-i="${i}" ${r.on?'checked':''} style="width:20px;height:20px;flex:none" aria-label="포함">
-   <div style="flex:1;min-width:0"><input class="rn" data-m="${i}" value="${esc(r.memo)}" maxlength="60" aria-label="항목 이름"><small>${r.date}${r.ins?` · 할부 ${r.ins}`:''}${r.note?` · <span class="out">${r.note}</span>`:''}</small>
+   <div style="flex:1;min-width:0"><input class="rn" data-m="${i}" value="${esc(r.memo)}" maxlength="60" aria-label="항목 이름"><small>${r.date}${r.ins?` · 할부 ${r.ins}`:''}${r.check?' · <span class="out">금액 확인</span>':''}${r.note?` · <span class="out">${r.note}</span>`:''}</small>
    <select data-c="${i}" style="font-size:13px;margin-top:4px">${[...new Set([...CATS.out,r.cat])].map(c=>`<option ${c===r.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>${ocr?`<input class="rn" data-a="${i}" inputmode="numeric" value="${r.amount}" aria-label="금액" style="width:92px;flex:none;text-align:right;font-weight:700">`:`<b>${won(r.amount)}</b>`}</div>`).join('')}
   <div style="position:sticky;bottom:0;background:var(--bg);padding:1px 0"><button class="primary" data-k="add" id="addbtn"></button></div>`;
   const count=()=>{const on=rows.filter(r=>r.on);$('#addbtn').textContent=`${on.length}건 ${won(on.reduce((a,r)=>a+r.amount,0))} 입력`};
