@@ -453,17 +453,15 @@ function preview({list,cancelled}){
   <div style="position:sticky;bottom:0;background:var(--bg);padding:1px 0"><button class="primary" data-k="add" id="addbtn"></button></div>`;
   const count=()=>{const on=rows.filter(r=>r.on);$('#addbtn').textContent=`${on.length}건 ${won(on.reduce((a,r)=>a+r.amount,0))} 입력`};
   count();
-  s.onchange=e=>{const d=e.target.dataset;if(d.m)rows[d.m].memo=e.target.value.trim()||rows[d.m].orig;if(d.i){rows[d.i].on=e.target.checked;count()}if(d.c){
-    const k=nameKey(rows[d.c].orig);rows[d.c].cat=e.target.value;
-    rows.forEach((r,i)=>{if(nameKey(r.orig)===k){r.cat=e.target.value;s.querySelector(`[data-c="${i}"]`).value=r.cat}});
-  }};
+  s.onchange=e=>{const d=e.target.dataset;if(d.m)rows[d.m].memo=e.target.value.trim()||rows[d.m].orig;if(d.i){rows[d.i].on=e.target.checked;count()}if(d.c)rows[d.c].cat=e.target.value};
   s.onclick=e=>{
     const k=e.target.closest('button')?.dataset.k;if(!k)return;
     if(k==='close'){s.hidden=true;s.onchange=null;return}
     const on=rows.filter(r=>r.on);if(!on.length)return alert('선택한 내역이 없어요.');
     s.hidden=true;s.onchange=null;
     sel=on.map(r=>r.date).sort().at(-1);month=sel.slice(0,7);hidden.delete(myId);tab='home';
-    on.forEach(({date,amount,memo,orig,cat,ref},i)=>store.put({id:'c'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),type:'out',amount,cat,memo,orig,date,by:me,uid:myId,ref,at:Date.now()}));
+    const at=Date.now();
+    on.forEach(({date,amount,memo,orig,cat,ref},i)=>store.put({id:'c'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),type:'out',amount,cat,memo,orig,date,by:me,uid:myId,ref,at}));
     render();alert(`${on.length}건을 입력했어요.`);
   };
 }
