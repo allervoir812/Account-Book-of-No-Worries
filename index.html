@@ -37,6 +37,9 @@ h3{padding:14px 20px;font-size:15px;border-top:1px solid var(--line)}
 nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:auto;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;padding:18px 0;color:var(--sub)}
 nav button.on,.seg button.on{color:var(--main);font-weight:800}
+.who{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
+.who label{padding:7px 14px;gap:6px;border:1px solid var(--line);border-radius:20px;background:var(--card);font-size:14px}
+.who input{flex:none;width:16px;height:16px;accent-color:var(--main)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:14px 16px;padding:16px}
 .card .row{padding:6px 0}
 .bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:6px}
@@ -75,6 +78,11 @@ let state={items:[],budgets:{}},tab='home',month=today.slice(0,7),sel=today,stor
 
 const shift=(m,n)=>{const [y,mo]=m.split('-').map(Number);return ymd(new Date(y,mo-1+n,1)).slice(0,7)};
 const inMonth=m=>state.items.filter(x=>x.date.startsWith(m));
+const NAMES=['한비','성수'];
+const hidden=new Set();
+const authors=()=>[...new Set([...NAMES,...(store.demo?[me]:[]),...state.items.map(x=>x.by)])];
+const view=m=>inMonth(m).filter(x=>!hidden.has(x.by));
+const who=()=>`<div class="who">${authors().map(n=>`<label><input type="checkbox" data-who="${esc(n)}" ${hidden.has(n)?'':'checked'}>${esc(n)}</label>`).join('')}</div>`;
 const total=(list,t)=>list.filter(x=>x.type===t).reduce((a,x)=>a+x.amount,0);
 
 /* ---------- 저장소 ---------- */
@@ -94,20 +102,40 @@ async function cloudStore(cfg){
   const col=n=>F.collection(db,'ledger','main',n),ref=(n,id)=>F.doc(db,'ledger','main',n,id);
   const fail=e=>alert('저장/불러오기에 실패했어요. 로그인 계정과 보안 규칙을 확인하세요.\n'+e.code);
   let stops=[];
+  let uid='',google='',raw=[],names=null,got=false,picking=false;
+  // 구글 이름으로 저장된 예전 내역도 선택한 이름으로 보여줌
+  const refresh=()=>{
+    if(!names||!got)return;
+    const alias=Object.fromEntries(Object.values(names).map(v=>[v.google,v.name]));
+    state.items=raw.map(x=>({...x,by:alias[x.by]||x.by}));
+    if(!names[uid]||picking)return pickView();
+    me=names[uid].name;render();
+  };
+  const pickView=()=>{
+    $('#sheet').hidden=true;
+    const taken=Object.entries(names).filter(([k])=>k!==uid).map(([,v])=>v.name);
+    $('#app').innerHTML=`<div style="padding-top:28vh"><h2 style="text-align:center;margin-bottom:12px">누구세요?</h2>${NAMES.map(n=>`<button class="primary" data-pick="${n}" ${taken.includes(n)?'disabled style="opacity:.35"':''}>${n}</button>`).join('')}</div>`;
+    document.querySelectorAll('[data-pick]').forEach(btn=>btn.onclick=e=>{
+      e.stopPropagation();picking=false;
+      F.setDoc(ref('names',uid),{name:btn.dataset.pick,google}).catch(fail);
+    });
+  };
   Au.onAuthStateChanged(auth,user=>{
-    stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};$('#sheet').hidden=true;
+    stops.forEach(f=>f());stops=[];state={items:[],budgets:{}};raw=[];names=null;got=false;picking=false;$('#sheet').hidden=true;
     if(!user)return loginView(()=>{
       const g=new Au.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});
       return Au.signInWithPopup(auth,g);
     });
-    me=(user.displayName||user.email.split('@')[0]).slice(0,10);
-    stops=[F.onSnapshot(col('items'),s=>{state.items=s.docs.map(d=>d.data());render()},fail),
-           F.onSnapshot(col('budgets'),s=>{state.budgets=Object.fromEntries(s.docs.map(d=>[d.id,d.data().amount]));render()},fail)];
+    uid=user.uid;google=(user.displayName||user.email.split('@')[0]).slice(0,10);
+    stops=[F.onSnapshot(col('names'),s=>{names=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));refresh()},fail),
+           F.onSnapshot(col('items'),s=>{raw=s.docs.map(d=>d.data());got=true;refresh()},fail),
+           F.onSnapshot(col('budgets'),s=>{state.budgets=Object.fromEntries(s.docs.map(d=>[d.id,d.data().amount]));if(names&&names[uid]&&!picking)render()},fail)];
   });
   return{demo:false,
     put:x=>F.setDoc(ref('items',x.id),x).catch(fail),
     del:id=>F.deleteDoc(ref('items',id)).catch(fail),
     budget:(m,v)=>F.setDoc(ref('budgets',m),{amount:v}).catch(fail),
+    rename:()=>{picking=true;pickView()},
     logout:()=>Au.signOut(auth)};
 }
 function loginView(google){
@@ -118,10 +146,10 @@ function loginView(google){
 
 /* ---------- 화면 ---------- */
 const head=()=>`<header><div><button data-month="-1" aria-label="이전 달">‹</button><b>${+month.slice(0,4)}년 ${+month.slice(5)}월</b><button data-month="1" aria-label="다음 달">›</button></div>
-<div><button class="txt" data-act="csv">내보내기</button>${store.demo?'':'<button class="txt" data-act="logout">로그아웃</button>'}</div></header>`;
+<div><button class="txt" data-act="csv">내보내기</button>${store.demo?'':'<button class="txt" data-act="rename">이름</button><button class="txt" data-act="logout">로그아웃</button>'}</div></header>`;
 
 function home(){
-  const list=inMonth(month),i=total(list,'in'),o=total(list,'out');
+  const list=view(month),i=total(list,'in'),o=total(list,'out');
   const [y,m]=month.split('-').map(Number);
   const blank=(new Date(y,m-1,1).getDay()+6)%7,days=new Date(y,m,0).getDate();
   let cal=[...'월화수목금토일'].map(d=>`<i>${d}</i>`).join('')+'<div></div>'.repeat(blank);
@@ -130,21 +158,21 @@ function home(){
     cal+=`<button data-day="${key}" class="${key===sel?'sel':''} ${key===today?'today':''}">${d}${a?`<span class="in">${a.toLocaleString()}</span>`:''}${b?`<span class="out">${b.toLocaleString()}</span>`:''}</button>`;
   }
   const rows=list.filter(x=>x.date===sel).map(x=>`<button class="row" data-edit="${esc(x.id)}"><div>${esc(x.cat)}<small>${esc([x.memo,x.by].filter(Boolean).join(' · '))}</small></div><div class="${x.type}">${x.type==='out'?'-':x.type==='in'?'+':''}${won(x.amount)}</div></button>`).join('');
-  return `${head()}<section class="sum"><div><small>이번 달 합계</small><h1>${won(i-o)}</h1></div><div style="text-align:right"><div class="in">+${won(i)}</div><div class="out">-${won(o)}</div></div></section>
+  return `${head()}${who()}<section class="sum"><div><small>이번 달 합계</small><h1>${won(i-o)}</h1></div><div style="text-align:right"><div class="in">+${won(i)}</div><div class="out">-${won(o)}</div></div></section>
   <section class="cal">${cal}</section><h3>${+sel.slice(5,7)}월 ${+sel.slice(8)}일</h3>${rows||'<p class="empty">내역이 없어요. + 버튼으로 추가하세요.</p>'}<button class="fab" data-act="add" aria-label="내역 추가">+</button>`;
 }
 let kind='out';
 function stats(){
-  const list=inMonth(month).filter(x=>x.type===kind),sum=total(list,kind),by={},who={};
-  list.forEach(x=>{by[x.cat]=(by[x.cat]||0)+x.amount;who[x.by]=(who[x.by]||0)+x.amount});
+  const list=view(month).filter(x=>x.type===kind),sum=total(list,kind),by={},per={};
+  list.forEach(x=>{by[x.cat]=(by[x.cat]||0)+x.amount;per[x.by]=(per[x.by]||0)+x.amount});
   const bars=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="margin-bottom:12px"><div class="row"><span>${esc(c)} <small style="display:inline">${Math.round(v/sum*100)}%</small></span><b>${won(v)}</b></div><div class="bar"><em style="width:${v/sum*100}%"></em></div></div>`).join('');
-  const months=[-5,-4,-3,-2,-1,0].map(n=>shift(month,n)),vals=months.map(m=>total(inMonth(m),kind)),max=Math.max(...vals,1);
-  return `${head()}<div style="display:flex"><div class="seg">${['out','in'].map(k=>`<button data-kind="${k}" class="${kind===k?'on':''}">${TYPE[k]}</button>`).join('')}</div></div>
+  const months=[-5,-4,-3,-2,-1,0].map(n=>shift(month,n)),vals=months.map(m=>total(view(m),kind)),max=Math.max(...vals,1);
+  return `${head()}${who()}<div style="display:flex"><div class="seg">${['out','in'].map(k=>`<button data-kind="${k}" class="${kind===k?'on':''}">${TYPE[k]}</button>`).join('')}</div></div>
   <div class="card"><small>이번 달 ${TYPE[kind]}</small><h2>${won(sum)}</h2></div>
   <div class="card">${bars||'<p class="empty">데이터가 없어요.</p>'}</div>
   <div class="card"><b>최근 6개월</b><div class="trend">${months.map((m,i)=>`<div><span>${vals[i]?Math.round(vals[i]/10000).toLocaleString()+'만':''}</span><em style="height:${vals[i]/max*100}px"></em>${+m.slice(5)}월</div>`).join('')}</div>
-  <div class="row"><span>직전 3개월 평균</span><b>${won([1,2,3].reduce((a,n)=>a+total(inMonth(shift(month,-n)),kind),0)/3)}</b></div></div>
-  ${sum?`<div class="card"><b>작성자별</b>${Object.entries(who).map(([n,v])=>`<div class="row"><span>${esc(n)}</span><b>${won(v)}</b></div>`).join('')}</div>`:''}`;
+  <div class="row"><span>직전 3개월 평균</span><b>${won([1,2,3].reduce((a,n)=>a+total(view(shift(month,-n)),kind),0)/3)}</b></div></div>
+  ${sum?`<div class="card"><b>작성자별</b>${Object.entries(per).map(([n,v])=>`<div class="row"><span>${esc(n)}</span><b>${won(v)}</b></div>`).join('')}</div>`:''}`;
 }
 function budget(){
   const b=state.budgets[month]||0,used=total(inMonth(month),'out');
@@ -181,7 +209,7 @@ function openForm(item){
     if(b.dataset.type){read();x.type=b.dataset.type;if(!CATS[x.type].includes(x.cat))x.cat=CATS[x.type][0];return draw()}
     if(k==='close'){s.hidden=true}
     else if(k==='del'){if(confirm('이 내역을 삭제할까요?')){s.hidden=true;store.del(x.id)}}
-    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');if(store.demo)me=x.by;sel=x.date;month=sel.slice(0,7);s.hidden=true;store.put(x);render()}
+    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');if(store.demo)me=x.by;sel=x.date;month=sel.slice(0,7);hidden.delete(x.by);s.hidden=true;store.put(x);render()}
     else if(k){const t=k==='⌫'?String(x.amount).slice(0,-1):String(x.amount)+k;if(t.length<=11){x.amount=+t;$('#amt').value=won(x.amount)}}
   };
   draw();
@@ -193,6 +221,12 @@ function exportCsv(){
   a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));
   a.download=`ledger-${today}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
+$('#app').onchange=e=>{
+  const n=e.target.dataset.who;if(n===undefined)return;
+  if(e.target.checked)hidden.delete(n);
+  else if(authors().some(a=>a!==n&&!hidden.has(a)))hidden.add(n); // 최소 한 명은 선택
+  render();
+};
 $('#app').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab)tab=d.tab;
@@ -203,6 +237,7 @@ $('#app').onclick=e=>{
   else if(d.act==='add')return openForm();
   else if(d.act==='csv')return exportCsv();
   else if(d.act==='logout')return store.logout();
+  else if(d.act==='rename')return store.rename();
   else return;
   render();
 };
