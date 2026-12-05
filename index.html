@@ -118,6 +118,9 @@ nav{border-top:2px solid var(--main)}
 .swatch label.custom{grid-column:1/-1;padding:4px 0;gap:10px;font-size:14px;color:var(--sub)}
 .swatch label.custom input{flex:none;width:56px;height:36px;padding:0;border:0}
 .rn{display:block;width:100%;border:0;border-bottom:1px dashed var(--line);border-radius:0;background:transparent;font-size:16px;padding:2px 0}
+.cal button{height:68px;padding-top:6px}
+.cal span{margin-top:0;line-height:13px;font-size:10px;letter-spacing:-.3px}
+.cal button>span:first-of-type{margin-top:8px}
 </style>
 </head>
 <body>
@@ -266,6 +269,7 @@ function learned(memo,type){
     .sort((a,b)=>(b.at||0)-(a.at||0)||b.date.localeCompare(a.date))[0];
   return last&&last.cat;
 }
+const dupLine=y=>`${+y.date.slice(5,7)}/${+y.date.slice(8)} · ${y.memo||y.cat} · ${won(y.amount)} (${y.by})`;
 function openForm(item){
   $('#sheet').onchange=null;
   const x=item?{...item}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:'out',amount:0,cat:CATS.out[0],memo:'',date:sel,by:me,uid:myId};
@@ -290,7 +294,9 @@ function openForm(item){
     if(b.dataset.type){read();x.type=b.dataset.type;if(!CATS[x.type].includes(x.cat))x.cat=CATS[x.type][0];return draw()}
     if(k==='close'){s.hidden=true}
     else if(k==='del'){if(confirm('이 내역을 삭제할까요?')){s.hidden=true;store.del(x.id)}}
-    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');x.at=Date.now();sel=x.date;month=sel.slice(0,7);hidden.delete(x.uid);s.hidden=true;store.put(x);render()}
+    else if(k==='ok'){read();if(!x.amount)return alert('금액을 입력하세요.');
+      const same=(!item||item.date!==x.date||item.amount!==x.amount||item.type!==x.type)&&state.items.find(y=>y.id!==x.id&&y.type===x.type&&y.date===x.date&&y.amount===x.amount);
+      if(same&&!confirm(`같은 날짜·금액의 내역이 이미 있어요.\n\n${dupLine(same)}\n\n그래도 입력할까요?`))return;x.at=Date.now();sel=x.date;month=sel.slice(0,7);hidden.delete(x.uid);s.hidden=true;store.put(x);render()}
     else if(k){const t=k==='⌫'?String(x.amount).slice(0,-1):String(x.amount)+k;if(t.length<=11){x.amount=+t;$('#amt').value=won(x.amount)}}
   };
   draw();
@@ -437,24 +443,38 @@ async function importFile(file){
   preview(found);
 }
 /* ---------- 캡처 글자 인식 (폰 안에서 처리, 사진은 서버로 보내지 않음) ---------- */
-function parseShot(text){
-  const lines=text.split('\n').map(x=>x.trim()).filter(Boolean),list=[];
-  const money=/^(.*?)\s*(-?\d{1,3}(?:[,.]\s?\d{3})+|-?\d+)\s*[원워]\W*$/;
-  const day=/(?:^|\D)(20\d\d|\d\d)\s?[.\/-]\s?(\d\d)\s?[.\/-]\s?(\d\d)(?!\d)/;
-  lines.forEach((line,i)=>{
-    const m=line.match(money);if(!m||/할인|총\s*\d|합계|일시불|할부|결제|청구|포인트|적립/.test(m[1]))return;
-    const memo=m[1].replace(/^[^가-힣A-Za-z0-9(]+/,'').trim(),amount=+m[2].replace(/[^\d-]/g,'');
-    if(!memo||!(amount>0))return;
-    // 날짜는 가맹점 줄 아래 3줄 안에 있음(다음 가맹점 줄을 넘어가지 않음)
-    for(const next of lines.slice(i+1,i+4)){
-      const d=next.match(day);
-      if(d){if(!/취소/.test(next))list.push({memo,amount,date:`${d[1].length===2?'20':''}${d[1]}-${d[2]}-${d[3]}`});break}
-      if(money.test(next)&&!/할인/.test(next))break;
+// 날짜 줄을 기준으로 바로 위 줄을 가맹점명, 그 사이 높이의 오른쪽 금액을 결제액으로 봄
+function parseShot(left,right,latin=[]){
+  const day=/^\D{0,3}(20\d\d|\d\d)\s?\.\s?(\d\d)\s?\.\s?(\d\d)(?!\d)/;
+  const mid=l=>(l.bbox.y0+l.bbox.y1)/2,tidy=t=>t.replace(/(\d)['’‘`\s]+(?=[\d,.])/g,'$1').replace(/([,.])\s+(?=\d)/g,'$1');
+  const money=right.map(l=>{const m=!/할인|잔여|총|합계/.test(l.text)&&tidy(l.text.trim()).match(/(-?\d{1,3}(?:[,.]\d{3})+|-?\d+)\s*[원워]\W*$/);return m?{y:mid(l),v:+m[1].replace(/[^\d-]/g,'')}:null}).filter(Boolean);
+  const list=[];
+  left.forEach((l,i)=>{
+    const d=l.text.trim().match(day);
+    if(!d||/취소/.test(l.text))return;
+    const h=l.bbox.y1-l.bbox.y0;
+    // 날짜 위에서 글자가 있는 가장 가까운 줄(잡티만 읽힌 줄은 건너뜀)
+    let name;
+    for(let j=i-1;j>=0&&l.bbox.y0-left[j].bbox.y0<=h*4.5;j--){
+      const t=left[j].text;if(day.test(t.trim())||/할인|총\s*\d|결제\s*예정/.test(t))break;
+      name=name||left[j];
+      if(/[가-힣A-Za-z]/.test(t)){name=left[j];break}
     }
+    if(!name)return;
+    const amt=money.find(m=>m.y>=name.bbox.y0-h*1.5&&m.y<=mid(l)+h*.3);
+    if(!amt||!(amt.v>0))return;
+    // 영문 가맹점명(APPLE 등)은 영문 인식 결과를 사용
+    const en=latin.find(e=>Math.abs(mid(e)-mid(name))<h*.6),et=en?.text.trim();
+    let memo=en&&en.confidence>75&&en.confidence>name.confidence&&/^[A-Z][A-Z0-9 .&'*\/-]{2,}$/.test(et)?et:name.text.normalize('NFKC').trim();
+    memo=memo.replace(/\s+-?\d[\d,.]*\s*[원워]?\W*$/,'').replace(/\([\d*\s-]*\*[\d*\s-]*\)?\)?/g,'').replace(/^[^가-힣A-Za-z0-9(]+/,'').trim();
+    if(!/[가-힣A-Za-z]/.test(memo))memo='';
+    memo=memo.replace(/^[5S$]\S{0,2}텔레콤/,'SK텔레콤').replace(/^L\S전자/,'LG전자')||'이름 확인';
+    const ins=l.text.match(/할부\D*(\d+)\s*\/\s*(\d+)/);
+    list.push({memo,amount:amt.v,date:`${d[1].length===2?'20':''}${d[1]}-${d[2]}-${d[3]}`,ins:ins?`${ins[1]}/${ins[2]}`:''});
   });
   return list;
 }
-// 왼쪽의 색깔 아이콘을 지우고 흑백으로 바꿔 인식률을 높임
+// 어두운 화면은 반전, 왼쪽 색깔 아이콘은 지우고 흑백으로 바꿔 인식률을 높임
 async function cleanShot(file){
   const url=URL.createObjectURL(file),img=new Image();img.src=url;
   try{await img.decode()}finally{URL.revokeObjectURL(url)}
@@ -463,50 +483,61 @@ async function cleanShot(file){
   const g=c.getContext('2d');g.drawImage(img,0,0,W,H);
   const px=g.getImageData(0,0,W,H),d=px.data,left=Math.round(W*.25);
   const edge=[...Array(H)].map((_,y)=>{let max=0;for(let x=0;x<left;x++){const i=(y*W+x)*4;if(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>35)max=x}return max});
+  let sum=0;for(let i=0;i<d.length;i+=4)sum+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
+  const dark=sum/(W*H)<128;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const i=(y*W+x)*4,v=edge[y]>W*.05&&x<=edge[y]+4?255:Math.round(d[i]*.3+d[i+1]*.59+d[i+2]*.11);
+    const i=(y*W+x)*4;let v=Math.round(d[i]*.3+d[i+1]*.59+d[i+2]*.11);
+    if(dark)v=255-v;
+    if(edge[y]>W*.05&&x<=edge[y]+4)v=255;
     d[i]=d[i+1]=d[i+2]=v;
   }
-  g.putImageData(px,0,0);return c;
+  g.putImageData(px,0,0);
+  // 가맹점·날짜(왼쪽)와 금액(오른쪽)을 따로 읽음
+  const part=(x,w)=>{const p=document.createElement('canvas');p.width=w;p.height=H;p.getContext('2d').drawImage(c,x,0,w,H,0,0,w,H);return p};
+  return{left:part(0,Math.round(W*.7)),right:part(Math.round(W*.64),W-Math.round(W*.64))};
 }
 async function importImages(files){
   const s=$('#sheet');s.onclick=s.onchange=null;s.hidden=false;s.scrollTop=0;
   const say=t=>s.innerHTML=`<p class="empty" style="padding-top:35vh">${t}</p>`;
   say('캡처를 읽는 중이에요…<br>처음에는 조금 더 걸려요.');
-  const key=r=>r.date+'|'+r.amount+'|'+nameKey(r.memo),count=new Map(),list=[];
-  let worker;
+  const count=new Map(),list=[],workers=[];
   try{
     const T=(await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js')).default;
-    worker=await T.createWorker('kor',1);
-    await worker.setParameters({tessedit_pageseg_mode:'6'});
+    for(const lang of ['kor','eng']){const w=await T.createWorker(lang,1);workers.push(w);await w.setParameters({tessedit_pageseg_mode:'6'})}
+    const [ko,en]=workers,read=async(w,img)=>(await w.recognize(img)).data.lines;
     for(const [n,f] of files.entries()){
       say(`캡처를 읽는 중이에요… ${n+1}/${files.length}`);
-      const {data}=await worker.recognize(await cleanShot(f)),here=new Map();
+      const {left,right}=await cleanShot(f),here=new Map();
       // 캡처끼리 겹친 내역은 한 번만
-      for(const r of parseShot(data.text)){
-        const k=key(r),c=(here.get(k)||0)+1;here.set(k,c);
+      for(const r of parseShot(await read(ko,left),await read(ko,right),await read(en,left))){
+        const k=[r.date,r.amount,nameKey(r.memo),r.ins].filter(Boolean).join('|'),c=(here.get(k)||0)+1;here.set(k,c);
         if(c>(count.get(k)||0)){count.set(k,c);list.push({...r,ref:`img|${k}|${c}`})}
       }
     }
   }catch(e){console.error(e);s.hidden=true;return alert('캡처를 읽지 못했어요. 인터넷 연결을 확인하세요.')}
-  finally{worker?.terminate()}
+  finally{workers.forEach(w=>w.terminate())}
   if(!list.length){s.hidden=true;return alert('내역을 찾지 못했어요. 가맹점명·금액·날짜가 함께 보이게 캡처해 주세요.')}
   preview({list,cancelled:0,ocr:true});
 }
 function preview({list,cancelled,ocr}){
   // 이미 올린 거래, 같은 날짜·금액의 직접 입력 내역은 체크 해제
-  const used=new Set(),refs=new Set(state.items.map(x=>x.ref).filter(Boolean));
-  const rows=list.map(r=>{
-    let note='';
-    if(refs.has(r.ref))note='이미 등록됨';
-    else{const dup=state.items.find(x=>(ocr||!x.ref)&&!used.has(x.id)&&x.type==='out'&&x.date===r.date&&x.amount===r.amount);if(dup){used.add(dup.id);note='중복 의심'}}
-    return{...r,orig:r.memo,note,on:!note,cat:[learned(r.memo,'out'),guess(r.memo),'기타'].find(c=>CATS.out.includes(c))||'미분류'};
+  // 같은 파일로 올린 거래(ref)를 먼저 짝짓고, 나머지는 날짜·금액이 같은 지출을 찾음
+  const used=new Set(),byRef=new Map(state.items.filter(x=>x.ref).map(x=>[x.ref,x]));
+  const hit=list.map(r=>{const x=byRef.get(r.ref);if(x)used.add(x.id);return x});
+  const rows=list.map((r,i)=>{
+    let note='',same=hit[i];
+    if(same)note='이미 등록됨';
+    else{
+      same=state.items.find(x=>!used.has(x.id)&&x.type==='out'&&x.date===r.date&&x.amount===r.amount&&(!r.ins||!x.ref||x.ref.includes(`|${r.ins}|`)));
+      if(same){used.add(same.id);note='중복 의심'}
+    }
+    return{...r,orig:r.memo,note,same,on:!note,cat:[learned(r.memo,'out'),guess(r.memo),'기타'].find(c=>CATS.out.includes(c))||'미분류'};
   });
   const s=$('#sheet');s.hidden=false;s.scrollTop=0;
   s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="close" style="font-size:22px;padding:12px 16px" aria-label="닫기">←</button><b>업로드 미리보기</b></div>
   <p class="empty" style="padding:8px 16px">${esc(me)} 이름으로 기록돼요.${cancelled?` 취소 ${cancelled}건은 뺐어요.`:''}${ocr?' 캡처는 글자를 잘못 읽을 수 있으니 이름과 금액을 확인하세요.':''}</p>
   ${rows.map((r,i)=>`<div class="row" style="border-top:1px solid var(--line)"><input type="checkbox" data-i="${i}" ${r.on?'checked':''} style="width:20px;height:20px;flex:none" aria-label="포함">
-   <div style="flex:1;min-width:0"><input class="rn" data-m="${i}" value="${esc(r.memo)}" maxlength="60" aria-label="항목 이름"><small>${r.date}${r.note?` · <span class="out">${r.note}</span>`:''}</small>
+   <div style="flex:1;min-width:0"><input class="rn" data-m="${i}" value="${esc(r.memo)}" maxlength="60" aria-label="항목 이름"><small>${r.date}${r.ins?` · 할부 ${r.ins}`:''}${r.note?` · <span class="out">${r.note}</span>`:''}</small>
    <select data-c="${i}" style="font-size:13px;margin-top:4px">${[...new Set([...CATS.out,r.cat])].map(c=>`<option ${c===r.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>${ocr?`<input class="rn" data-a="${i}" inputmode="numeric" value="${r.amount}" aria-label="금액" style="width:92px;flex:none;text-align:right;font-weight:700">`:`<b>${won(r.amount)}</b>`}</div>`).join('')}
   <div style="position:sticky;bottom:0;background:var(--bg);padding:1px 0"><button class="primary" data-k="add" id="addbtn"></button></div>`;
   const count=()=>{const on=rows.filter(r=>r.on);$('#addbtn').textContent=`${on.length}건 ${won(on.reduce((a,r)=>a+r.amount,0))} 입력`};
@@ -516,6 +547,8 @@ function preview({list,cancelled,ocr}){
     const k=e.target.closest('button')?.dataset.k;if(!k)return;
     if(k==='close'){s.hidden=true;s.onchange=null;return}
     const on=rows.filter(r=>r.on);if(!on.length)return alert('선택한 내역이 없어요.');
+    const dups=on.filter(r=>r.same);
+    if(dups.length&&!confirm(`이미 있는 내역과 겹치는 게 ${dups.length}건 있어요.\n\n${dups.slice(0,5).map(r=>dupLine(r.same)).join('\n')}${dups.length>5?`\n외 ${dups.length-5}건`:''}\n\n그래도 입력할까요?\n(취소하면 미리보기로 돌아가요)`))return;
     s.hidden=true;s.onchange=null;
     sel=on.map(r=>r.date).sort().at(-1);month=sel.slice(0,7);hidden.delete(myId);tab='home';
     const at=Date.now();
