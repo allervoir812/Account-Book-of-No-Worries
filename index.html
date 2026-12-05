@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="가계부">
-<meta name="theme-color" content="#fbf9f4">
+<meta name="theme-color" content="#fdfdfb">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <title>우리 가계부</title>
 <style>
-:root{--bg:#fbf9f4;--card:#fff;--ink:#22271f;--sub:#7b8077;--line:#e9e6dd;--main:#2f5d50;--soft:#dcebe3;--in:#2e8b57;--out:#d9544d}
+:root{--bg:#fdfdfb;--card:#fff;--ink:#0f7561;--sub:#74a095;--line:#d5ebe5;--main:#12987e;--soft:#fde3e0;--in:#12987e;--out:#d8665c;--berry:#f6aca4}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--ink);font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;padding:env(safe-area-inset-top) 0 calc(80px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
 button,input,select{font:inherit;color:inherit}
@@ -67,6 +67,56 @@ label input,label select{flex:1;min-width:0;border:0;border-bottom:1px solid var
 .pad button{font-size:24px;padding:11px}
 .primary{display:block;width:calc(100% - 32px);margin:12px 16px;padding:15px;border-radius:14px;background:var(--main);color:#fff;font-weight:700}
 .danger{display:block;margin:6px auto;color:var(--out);padding:10px}
+/* 포스터 테마 */
+body{padding-bottom:calc(170px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased} /* + 버튼이 마지막 내역을 가리지 않게 */
+header{align-items:flex-end;margin:0 20px;padding:18px 0 12px;border-bottom:1.5px solid var(--ink)}
+header .mh{display:flex;align-items:center;gap:8px}
+header .mh button{padding:0 4px;font-weight:300;font-size:26px}
+header b{font-size:52px;line-height:1;font-weight:800;letter-spacing:-.05em;padding:0 2px}
+header .mh span{font-size:13px;line-height:1.15;font-weight:700;letter-spacing:.02em}
+header .txt{color:var(--ink);font-size:12px;padding:0}
+.who{padding:12px 20px 0}
+.who label{border-radius:30px;background:transparent;border:1px solid var(--ink);padding:5px 14px;font-size:13px}
+.sum{position:relative;margin:14px 20px 8px;padding:56px 18px 16px;border:0;overflow:hidden}
+.sum::after{content:"";position:absolute;left:18px;right:18px;top:22px;height:1px;background:currentColor;opacity:.6}
+.sum small{font-size:14px}
+.sum h1{font-size:36px;font-weight:800;letter-spacing:-.04em}
+.cal{padding:6px 14px 14px}
+.cal i{color:var(--ink);font-weight:700;border-bottom:1px solid var(--ink)}
+.cal button{height:56px;border-radius:0;border-bottom:1px solid var(--line)}
+.cal button.sel{background:radial-gradient(circle at 50% 15px,var(--berry) 14px,transparent 14.5px)}
+.cal button.sel{color:#fff}.cal button.sel span{color:var(--ink)}
+.cal button.today{text-decoration:none;font-weight:800;color:var(--berry)}
+.cal button.today.sel{color:#fff}
+.cal span{margin-top:6px}
+.cal>div{border-bottom:1px solid var(--line)}
+.cal i:nth-of-type(7){color:var(--berry)}
+h3{margin:0 20px;padding:12px 0;border-top:1.5px solid var(--ink);}
+.fab{background:var(--berry);box-shadow:none;font-weight:300}
+.primary{background:var(--ink);border-radius:0;font-weight:700}
+.card{border:0;border-top:1.5px solid var(--ink);border-radius:0;background:transparent;margin:14px 20px;padding:14px 0}
+.seg{border-radius:30px;background:transparent;border:1px solid var(--ink)}
+.seg button.on{background:var(--ink);color:#fff}
+nav{background:var(--bg);border-top:1.5px solid var(--ink)}
+.swatch{display:grid;grid-template-columns:repeat(6,32px);justify-content:space-between;row-gap:14px}
+.sum{background:#f9c3bd;color:#0b6552}
+.sum small{color:#0b6552}.sum .in{color:#0b6552}.sum .out{color:#a8392f}
+.sum::after{opacity:1;height:1.5px}
+header{border-bottom:2px solid var(--main);color:var(--main)}
+header .txt{color:var(--main)}
+.cal i{color:var(--main);border-bottom-color:var(--main)}
+.cal i:nth-of-type(7),.cal button.today{color:#d8665c}
+.cal button.sel,.cal button.today.sel{color:#08503f}
+.fab,.primary{background:var(--main)}
+h3{border-top-color:var(--main)}.card{border-top-color:var(--main)}
+.who label,.seg{border-color:var(--main)}
+nav{border-top:2px solid var(--main)}
+.seg button.on{background:var(--main)}
+/* 그라데이션: 청록+살몬 */
+.sum{color:#07493b;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(65% 95% at 0% 0%,#4fc3a8 0,#4fc3a800 72%),radial-gradient(60% 90% at 100% 15%,#f89b91 0,#f89b9100 72%),radial-gradient(60% 80% at 60% 110%,#ffc9c0 0,#ffc9c000 75%),#f3f1ec}
+.sum small,.sum .in{color:#07493b}.sum .out{color:#8f2a22}
+.swatch label.custom{grid-column:1/-1;padding:4px 0;gap:10px;font-size:14px;color:var(--sub)}
+.swatch label.custom input{flex:none;width:56px;height:36px;padding:0;border:0}
 </style>
 </head>
 <body>
@@ -76,7 +126,7 @@ label input,label select{flex:1;min-width:0;border:0;border-bottom:1px solid var
 <script type="module">
 const DEFAULT_CATS={out:['식비','카페·간식','생활용품','주거·관리비','교통','통신','의료','쇼핑','문화·여가','경조사','기타'],in:['급여','상여','이자·배당','용돈','기타'],move:['저축','투자','카드대금','계좌이동']};
 let CATS={...DEFAULT_CATS};
-const PALETTE=['#ffc9a3','#ffb3b0','#f8c0dc','#d7c2f2','#bac8f5','#b3dcf5','#ade3dc','#bfe5b8','#fbe5a0','#dfe8a6','#d9d5cf'];
+const PALETTE=['#ffc9a3','#ffb3b0','#f8c0dc','#d7c2f2','#bac8f5','#b3dcf5','#ade3dc','#bfe5b8','#fbe5a0','#dfe8a6','#d9d5cf','#ff9e9e','#ffb88c','#ffdcc2','#fff0b8','#cfe8c9','#9fd8b8','#c9eee9','#d3ecfa','#9fc2ee','#c8c0f0','#eadcf8','#f2b5d4','#e3cbb8','#c98b86','#c99a7a','#c7ad72','#9caa80','#7fa593','#7ba3a8','#8399b5','#9690b3','#b08fa8','#a8998a','#939a9c','#b5747c','#7d4b52','#8a6552','#5f6e55','#3f6359','#465a73','#5d5470'];
 // 이전에 저장한 진한 색은 같은 계열 파스텔로 바꿔 보여줌
 const PASTEL={'#e8710a':'#ffc9a3','#d9544d':'#ffb3b0','#d6568b':'#f8c0dc','#8e5bd0':'#d7c2f2','#4a6fd6':'#bac8f5','#2a93c9':'#b3dcf5','#159e8c':'#ade3dc','#4e9a3e':'#bfe5b8','#b8940b':'#fbe5a0','#8d6e63':'#dfe8a6','#8a8f98':'#d9d5cf'};
 // 기본 색: 비슷한 항목은 같은 색
@@ -162,7 +212,8 @@ function loginView(google){
 }
 
 /* ---------- 화면 ---------- */
-const head=()=>`<header><div><button data-month="-1" aria-label="이전 달">‹</button><b>${+month.slice(0,4)}년 ${+month.slice(5)}월</b><button data-month="1" aria-label="다음 달">›</button></div>
+const MONTHS=['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+const head=()=>`<header><div class="mh"><button data-month="-1" aria-label="이전 달">‹</button><b>${+month.slice(5)}</b><span>${MONTHS[+month.slice(5)-1]}<br>${month.slice(0,4)}</span><button data-month="1" aria-label="다음 달">›</button></div>
 <div><button class="txt" data-act="my">마이페이지</button></div></header>`;
 
 function home(){
@@ -280,8 +331,9 @@ function openCats(type){
   <form id="cf"><label><input name="v" maxlength="12" placeholder="새 카테고리 이름"><button style="color:var(--main);font-weight:700">추가</button></label></form>
   <p class="empty" style="padding:6px">≡ 를 끌어 순서를 바꾸고, 동그라미를 눌러 색을 고르세요.</p>
   <div id="cl">${CATS[type].map((c,i)=>`<div class="cat" data-i="${i}"><div class="row"><button class="grip" data-grip aria-label="순서 이동">≡</button><button data-color="${i}" aria-label="색 선택" style="padding:4px">${dot(type,c)}</button><span style="flex:1">${esc(c)}</span><button data-ren="${i}" style="color:var(--main);padding:4px 8px">수정</button><button data-rm="${i}" class="out" style="padding:4px 8px">삭제</button></div>
-  <div class="swatch" hidden>${PALETTE.map(p=>`<button data-set="${p}" data-for="${i}" style="background:${p}" class="${p===colorOf(type,c)?'on':''}" aria-label="색 ${p}"></button>`).join('')}</div></div>`).join('')}</div>`;
+  <div class="swatch" hidden>${PALETTE.map(p=>`<button data-set="${p}" data-for="${i}" style="background:${p}" class="${p===colorOf(type,c)?'on':''}" aria-label="색 ${p}"></button>`).join('')}<label class="custom">직접 고르기 <input type="color" data-custom="${i}" value="${colorOf(type,c)}"></label></div></div>`).join('')}</div>`;
   const save=(list,colors=CATS.colors||{})=>{CATS={...CATS,[type]:list,colors};const y=s.scrollTop;store.setCats(CATS);openCats(type);s.scrollTop=y};
+  s.onchange=e=>{const i=e.target.dataset.custom;if(i!==undefined)save(CATS[type],{...CATS.colors,[type+':'+CATS[type][i]]:e.target.value})};
   // 끌고 있는 줄은 그대로 두고 이웃 줄을 반대편으로 옮김
   $('#cl').onpointerdown=e=>{
     if(!e.target.closest('[data-grip]'))return;e.preventDefault();
