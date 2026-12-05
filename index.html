@@ -40,6 +40,14 @@ nav button.on,.seg button.on{color:var(--main);font-weight:800}
 .who{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
 .who label{padding:7px 14px;gap:6px;border:1px solid var(--line);border-radius:20px;background:var(--card);font-size:14px}
 .who input{flex:none;width:16px;height:16px;accent-color:var(--main)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
+.cat{border-top:1px solid var(--line);background:var(--bg)}
+.cat.drag{background:var(--soft)}
+.grip{touch-action:none;cursor:grab;font-size:22px;color:var(--sub);padding:2px 8px;user-select:none;-webkit-user-select:none}
+.swatch{display:flex;flex-wrap:wrap;gap:10px;padding:4px 20px 14px}
+.swatch[hidden]{display:none}
+.swatch button{width:32px;height:32px;border-radius:50%}
+.swatch button.on{outline:3px solid var(--ink);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:14px 16px;padding:16px}
 .card .row{padding:6px 0}
 .bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:6px}
@@ -68,6 +76,11 @@ label input,label select{flex:1;min-width:0;border:0;border-bottom:1px solid var
 <script type="module">
 const DEFAULT_CATS={out:['식비','카페·간식','생활용품','주거·관리비','교통','통신','의료','쇼핑','문화·여가','경조사','기타'],in:['급여','상여','이자·배당','용돈','기타'],move:['저축','투자','카드대금','계좌이동']};
 let CATS={...DEFAULT_CATS};
+const PALETTE=['#e8710a','#d9544d','#d6568b','#8e5bd0','#4a6fd6','#2a93c9','#159e8c','#4e9a3e','#b8940b','#8d6e63','#8a8f98'];
+// 기본 색: 비슷한 항목은 같은 색
+const DEFAULT_COLORS={'out:식비':'#e8710a','out:카페·간식':'#e8710a','out:생활용품':'#4e9a3e','out:쇼핑':'#4e9a3e','out:주거·관리비':'#4a6fd6','out:통신':'#4a6fd6','out:교통':'#2a93c9','out:의료':'#d9544d','out:문화·여가':'#8e5bd0','out:경조사':'#d6568b'};
+const colorOf=(type,name)=>{const c=CATS.colors?.[type+':'+name]||DEFAULT_COLORS[type+':'+name];return /^#[0-9a-f]{6}$/i.test(c)?c:'#8a8f98'};
+const dot=(type,name)=>`<i class="dot" style="background:${colorOf(type,name)}"></i>`;
 const TYPE={out:'지출',in:'수입',move:'이체'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -159,7 +172,7 @@ function home(){
     const key=`${month}-${pad(d)}`,day=list.filter(x=>x.date===key),a=total(day,'in'),b=total(day,'out');
     cal+=`<button data-day="${key}" class="${key===sel?'sel':''} ${key===today?'today':''}">${d}${a?`<span class="in">${a.toLocaleString()}</span>`:''}${b?`<span class="out">${b.toLocaleString()}</span>`:''}</button>`;
   }
-  const rows=list.filter(x=>x.date===sel).map(x=>`<button class="row" data-edit="${esc(x.id)}"><div>${esc(x.cat)}<small>${esc([x.memo,x.by].filter(Boolean).join(' · '))}</small></div><div class="${x.type}">${x.type==='out'?'-':x.type==='in'?'+':''}${won(x.amount)}</div></button>`).join('');
+  const rows=list.filter(x=>x.date===sel).map(x=>`<button class="row" data-edit="${esc(x.id)}"><div>${dot(x.type,x.cat)}${esc(x.cat)}<small>${esc([x.memo,x.by].filter(Boolean).join(' · '))}</small></div><div class="${x.type}">${x.type==='out'?'-':x.type==='in'?'+':''}${won(x.amount)}</div></button>`).join('');
   return `${head()}${who()}<section class="sum"><div><small>이번 달 합계</small><h1>${won(i-o)}</h1></div><div style="text-align:right"><div class="in">+${won(i)}</div><div class="out">-${won(o)}</div></div></section>
   <section class="cal">${cal}</section><h3>${+sel.slice(5,7)}월 ${+sel.slice(8)}일</h3>${rows||'<p class="empty">내역이 없어요. + 버튼으로 추가하세요.</p>'}<button class="fab" data-act="add" aria-label="내역 추가">+</button>`;
 }
@@ -167,7 +180,7 @@ let kind='out';
 function stats(){
   const list=view(month).filter(x=>x.type===kind),sum=total(list,kind),by={},per={};
   list.forEach(x=>{by[x.cat]=(by[x.cat]||0)+x.amount;per[x.by]=(per[x.by]||0)+x.amount});
-  const bars=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="margin-bottom:12px"><div class="row"><span>${esc(c)} <small style="display:inline">${Math.round(v/sum*100)}%</small></span><b>${won(v)}</b></div><div class="bar"><em style="width:${v/sum*100}%"></em></div></div>`).join('');
+  const bars=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="margin-bottom:12px"><div class="row"><span>${dot(kind,c)}${esc(c)} <small style="display:inline">${Math.round(v/sum*100)}%</small></span><b>${won(v)}</b></div><div class="bar"><em style="width:${v/sum*100}%;background:${colorOf(kind,c)}"></em></div></div>`).join('');
   const months=[-5,-4,-3,-2,-1,0].map(n=>shift(month,n)),vals=months.map(m=>total(view(m),kind)),max=Math.max(...vals,1);
   return `${head()}${who()}<div style="display:flex"><div class="seg">${['out','in'].map(k=>`<button data-kind="${k}" class="${kind===k?'on':''}">${TYPE[k]}</button>`).join('')}</div></div>
   <div class="card"><small>이번 달 ${TYPE[kind]}</small><h2>${won(sum)}</h2></div>
@@ -263,19 +276,41 @@ function openCats(type){
   s.innerHTML=`<div style="display:flex;align-items:center"><button data-k="back" style="font-size:22px;padding:12px 16px" aria-label="뒤로">←</button><b>카테고리 관리</b></div>
   <div style="display:flex"><div class="seg">${Object.entries(TYPE).map(([k,n])=>`<button data-type="${k}" class="${type===k?'on':''}">${n}</button>`).join('')}</div></div>
   <form id="cf"><label><input name="v" maxlength="12" placeholder="새 카테고리 이름"><button style="color:var(--main);font-weight:700">추가</button></label></form>
-  ${CATS[type].map((c,i)=>`<div class="row" style="border-top:1px solid var(--line)"><span style="flex:1">${esc(c)}</span><button data-ren="${i}" style="color:var(--main);padding:4px 8px">수정</button><button data-rm="${i}" class="out" style="padding:4px 8px">삭제</button></div>`).join('')}`;
-  const save=list=>{CATS={...CATS,[type]:list};store.setCats(CATS);openCats(type)};
+  <p class="empty" style="padding:6px">≡ 를 끌어 순서를 바꾸고, 동그라미를 눌러 색을 고르세요.</p>
+  <div id="cl">${CATS[type].map((c,i)=>`<div class="cat" data-i="${i}"><div class="row"><button class="grip" data-grip aria-label="순서 이동">≡</button><button data-color="${i}" aria-label="색 선택" style="padding:4px">${dot(type,c)}</button><span style="flex:1">${esc(c)}</span><button data-ren="${i}" style="color:var(--main);padding:4px 8px">수정</button><button data-rm="${i}" class="out" style="padding:4px 8px">삭제</button></div>
+  <div class="swatch" hidden>${PALETTE.map(p=>`<button data-set="${p}" data-for="${i}" style="background:${p}" class="${p===colorOf(type,c)?'on':''}" aria-label="색 ${p}"></button>`).join('')}</div></div>`).join('')}</div>`;
+  const save=(list,colors=CATS.colors||{})=>{CATS={...CATS,[type]:list,colors};const y=s.scrollTop;store.setCats(CATS);openCats(type);s.scrollTop=y};
+  // 끌고 있는 줄은 그대로 두고 이웃 줄을 반대편으로 옮김
+  $('#cl').onpointerdown=e=>{
+    if(!e.target.closest('[data-grip]'))return;e.preventDefault();
+    const row=e.target.closest('.cat'),list=row.parentNode;row.classList.add('drag');
+    list.querySelectorAll('.swatch').forEach(w=>w.hidden=true);
+    const mid=el=>{const r=el.getBoundingClientRect();return r.top+r.height/2};
+    const move=ev=>{
+      while(row.previousElementSibling&&ev.clientY<mid(row.previousElementSibling))list.insertBefore(row.previousElementSibling,row.nextElementSibling);
+      while(row.nextElementSibling&&ev.clientY>mid(row.nextElementSibling))list.insertBefore(row.nextElementSibling,row);
+      if(ev.clientY<80)s.scrollBy(0,-12);else if(ev.clientY>innerHeight-80)s.scrollBy(0,12);
+    };
+    const end=()=>{
+      removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+      const order=[...list.children].map(el=>CATS[type][el.dataset.i]);
+      if(order.every(Boolean))save(order);
+    };
+    addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+  };
   const valid=n=>{if(!n)return false;if(CATS[type].includes(n)){alert('이미 있는 카테고리예요.');return false}return true};
   $('#cf').onsubmit=e=>{e.preventDefault();const n=e.target.v.value.trim();if(valid(n))save([...CATS[type],n])};
   s.onclick=e=>{
     const b=e.target.closest('button');if(!b||b.closest('form'))return;const d=b.dataset;
     if(d.k==='back')return openMy();
     if(d.type)return openCats(d.type);
+    if(d.color!==undefined){const w=b.closest('.cat').querySelector('.swatch');w.hidden=!w.hidden;return}
+    if(d.set)return save(CATS[type],{...CATS.colors,[type+':'+CATS[type][d.for]]:d.set});
     if(d.ren!==undefined){
       const old=CATS[type][d.ren],n=(prompt('새 이름 (기존 내역에도 적용돼요)',old)||'').trim().slice(0,12);
       if(n===old||!valid(n))return;
       state.items.filter(x=>x.type===type&&x.cat===old).forEach(x=>store.put({...x,cat:n}));
-      save(CATS[type].map(c=>c===old?n:c));
+      save(CATS[type].map(c=>c===old?n:c),{...CATS.colors,[type+':'+n]:colorOf(type,old)});
     }
     if(d.rm!==undefined){
       if(CATS[type].length<2)return alert('카테고리는 하나 이상 필요해요.');
